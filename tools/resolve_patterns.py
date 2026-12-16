@@ -169,6 +169,40 @@ def p2_getappid(ctx, F, cm):
                  "GetAppByID cands")
 
 
+UNW_FLAG_CHAININFO = 0x4
+
+
+def primary_entry(img, rva):
+    """Follow UNW_FLAG_CHAININFO fragments back to the primary function entry.
+
+    The compiler can split one function's unwind info across several .pdata
+    entries (primary prologue + chained fragments). An address inside the
+    function then maps to a fragment in the middle of the body; hooks must be
+    installed at the primary entry or the skipped prologue breaks the original.
+    """
+    off = img.rva2off(img.exc_rva)
+    if off is None:
+        return rva
+    for i in range(img.exc_sz // 12):
+        begin, _end, unwind = struct.unpack_from("<III", img.buf, off + i * 12)
+        if begin != rva:
+            continue
+        seen = set()
+        cur, u = begin, unwind
+        while cur not in seen:
+            seen.add(cur)
+            uo = img.rva2off(u)
+            if uo is None:
+                break
+            if not ((img.buf[uo] >> 3) & UNW_FLAG_CHAININFO):
+                return cur
+            count = img.buf[uo + 2]
+            chain_off = uo + 4 + ((count + 1) & ~1) * 2
+            cur, _end, u = struct.unpack_from("<III", img.buf, chain_off)
+        return cur
+    return rva
+
+
 def p2_runframe(ctx, appid):
     rbf = ctx.refs_by_func()
     cold = [f for f, strs in rbf.items()
@@ -176,7 +210,7 @@ def p2_runframe(ctx, appid):
     if len(cold) != 1:
         return None, f"{len(cold)} RunFrameCold cands"
     i = ctx.entries.index(cold[0])
-    prev = ctx.entries[i - 1]
+    prev = primary_entry(ctx.img, ctx.entries[i - 1])
     if ctx.func_size(prev) > 0x20:
         return None, f"RunFrame prev too big {prev:#x}"
     return prev, None
