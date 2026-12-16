@@ -115,6 +115,11 @@ name = "ProcessPendingLicenseUpdates"
 rva = "0xA73340"
 sig = "48 89 74 24 18 57 48 83 EC 20 48 83 B9 90 12 00 00 FF 48 8B F2 48 8B F9"
 
+[0xC3CB8EBA]
+name = "RebuildLicensesCache"
+rva = "0xAD98E0"
+sig = "48 8B C4 48 89 48 08 55 48 8D 68 E8 48 81 EC 10 01 00 00 48 89 70 E8 4C"
+
 [0x836FF9F0]
 name = "RecvPkt"
 rva = "0x68CFE0"

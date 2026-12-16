@@ -108,6 +108,10 @@ ACL_TAIL = bytes.fromhex("8B D7 48 8D 8B 90 12")
 # 6980e1cd beta gained a second exact-ref-set twin with a different prologue).
 CUBEC_PREFIX = bytes.fromhex(
     "48 89 5C 24 08 57 48 83 EC 30 48 8B D9 8D 7A 01 0F B6 49 1F")
+# CUser::RebuildLicensesCache prologue (first 19 bytes are stable; the register
+# saves after it changed in 1797451042).
+REBUILD_PREFIX = bytes.fromhex(
+    "48 8B C4 48 89 48 08 55 48 8D 68 E8 48 81 EC 10 01 00 00")
 
 
 # Prologue byte pin per side/hook, applied after candidate selection.
@@ -483,6 +487,18 @@ def p2_checkapplicense(ctx):
         if bytes(img.buf[k:k + len(ACL_TAIL)]) == ACL_TAIL:
             match.append(en)
     return _only(match, "CheckAppLicense cands")
+
+
+def p2_rebuildlicenses(ctx):
+    img = ctx.img
+    n = len(REBUILD_PREFIX)
+    match = []
+    for en in ctx.entries:
+        o = img.rva2off(en)
+        if o is None or bytes(img.buf[o:o + n]) != REBUILD_PREFIX:
+            continue
+        match.append(en)
+    return _only(match, "RebuildLicensesCache cands")
 
 
 def fnv1a(s: str) -> int:
@@ -934,6 +950,7 @@ def resolve(ctx: Ctx, side: str):
         emit("GetPackageInfo", *p2_getpackageinfo(ctx))
         emit_soft("CheckDepotLicense", *p2_checkdepot(ctx))
         emit_soft("CheckAppLicense", *p2_checkapplicense(ctx))
+        emit_soft("RebuildLicensesCache", *p2_rebuildlicenses(ctx))
     return found, failed
 
 
