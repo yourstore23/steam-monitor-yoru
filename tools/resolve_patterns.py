@@ -856,7 +856,7 @@ def resolve(ctx: Ctx, side: str):
         if len(funcs) != 1:
             failed.append((name, f"{len(funcs)} referencing funcs"))
             continue
-        rva = next(iter(funcs))
+        rva = primary_entry(ctx.img, next(iter(funcs)))
         sig = synth_sig(ctx, rva)
         if sig is None:
             failed.append((name, "sig not unique within cap"))
@@ -867,6 +867,7 @@ def resolve(ctx: Ctx, side: str):
         if err is not None or rva is None:
             failed.append((name, err or "no candidate"))
             return
+        rva = primary_entry(ctx.img, rva)
         sig = synth_sig(ctx, rva)
         if sig is None:
             failed.append((name, "sig not unique within cap"))
@@ -883,6 +884,7 @@ def resolve(ctx: Ctx, side: str):
         if err is not None or rva is None:
             print(f"SKIP {name}: {err or 'no candidate'}")
             return
+        rva = primary_entry(ctx.img, rva)
         sig = synth_sig(ctx, rva)
         if sig is None:
             print(f"SKIP {name}: sig not unique within cap")
