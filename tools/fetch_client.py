@@ -45,16 +45,9 @@ def needs_publish(new_shas: list[str], published_shas: list[str]) -> bool:
     return not set(new_shas) <= set(published_shas)
 
 
-def resolve_known(
-    version: str, versions: dict[str, dict[str, str]], published_shas: list[str]
-) -> dict[str, str] | None:
-    known = versions.get(version)
-    if known is None:
-        return None
-    shas = {k: v for k, v in known.items() if k != "channel"}
-    if set(shas.values()) <= set(published_shas):
-        return shas
-    return None
+def merge_channel(existing: str | None, channel: str) -> str:
+    """Label a build stable once it reaches stable, even if it was first seen on beta."""
+    return "stable" if "stable" in (existing, channel) else channel
 
 
 def extract_targets(data: bytes, names: tuple[str, ...]) -> dict[str, bytes] | None:
@@ -121,6 +114,7 @@ def main() -> int:
         versions = json.loads(Path(args.versions_file).read_text())
 
     fetched: list[tuple[str, str, dict[str, str], dict[str, bytes]]] = []
+    metadata_changed = False
     try:
         for channel in args.channels:
             version, packages = parse_manifest(
@@ -128,9 +122,18 @@ def main() -> int:
             )
             print(f"client version ({channel}): {version}")
 
-            if resolve_known(version, versions, args.published_shas) is not None:
-                print(f"version already published, skipping download ({channel})")
-                continue
+            known = versions.get(version)
+            if known is not None:
+                known_shas = {k: v for k, v in known.items() if k != "channel"}
+                if set(known_shas.values()) <= set(args.published_shas):
+                    merged = merge_channel(known.get("channel"), channel)
+                    if merged != known.get("channel"):
+                        known["channel"] = merged
+                        metadata_changed = True
+                        print(f"version already published, recording {channel} channel")
+                    else:
+                        print(f"version already published, skipping download ({channel})")
+                    continue
 
             dlls: dict[str, bytes] | None = None
             for filename in select_packages(packages):
@@ -157,19 +160,29 @@ def main() -> int:
             json.dumps({"version": version, "channel": channel, **shas}, indent=2) + "\n"
         )
         if args.versions_file is not None:
-            versions[version] = {"channel": channel, **shas}
-    if args.versions_file is not None and fetched:
+            existing = versions.get(version, {}).get("channel")
+            merged = merge_channel(existing, channel)
+            if existing is not None and merged != existing:
+                metadata_changed = True
+            versions[version] = {"channel": merged, **shas}
+    if args.versions_file is not None and (fetched or metadata_changed):
         versions_path = Path(args.versions_file)
         versions_path.parent.mkdir(parents=True, exist_ok=True)
         versions_path.write_text(json.dumps(versions, indent=2) + "\n")
 
     if not fetched:
+        if metadata_changed:
+            print("version metadata updated")
+            return 3
         print("all versions already published")
         return 2
     new_shas = [s for _, _, shas, _ in fetched for s in shas.values()]
     if needs_publish(new_shas, args.published_shas):
         print("new SHAs: " + " ".join(new_shas))
         return 0
+    if metadata_changed:
+        print("version metadata updated")
+        return 3
     print("all SHAs already published")
     return 2
 

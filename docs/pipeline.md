@@ -5,7 +5,7 @@ downloads the DLLs, re-resolves all hook signatures and IPC metadata from
 scratch, verifies the result, and publishes per-SHA TOMLs.
 
 1. `tools/fetch_client.py` -> `bins/<channel>/` (exit 2 = already published,
-   exit 3 = only version records changed)
+   exit 3 = only version records changed, e.g. a beta build promoted to stable)
 2. `tools/resolve_patterns.py` -> `pattern/<side>/<sha256>.toml`
 3. `tools/resolve_ipc.py` -> `ipc/steamclient/<sha256>.toml`
 4. `tools/verify_repo.py` + `tests/` must pass
